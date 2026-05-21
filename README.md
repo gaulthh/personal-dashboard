@@ -84,10 +84,10 @@ grep -E "analytics|telemetry|sentry" package.json
 
 Скачать последнюю версию: [**Releases →**](https://github.com/gaulthh/personal-dashboard/releases/latest)
 
-Прямые ссылки на v0.1.0:
+Прямые ссылки на v0.1.1:
 
-- [personal-dashboard_0.1.0_x64-setup.exe](https://github.com/gaulthh/personal-dashboard/releases/download/v0.1.0/personal-dashboard_0.1.0_x64-setup.exe) — NSIS установщик (4 MB, рекомендую)
-- [personal-dashboard_0.1.0_x64_en-US.msi](https://github.com/gaulthh/personal-dashboard/releases/download/v0.1.0/personal-dashboard_0.1.0_x64_en-US.msi) — MSI для корпоративного развёртывания
+- [personal-dashboard_0.1.1_x64-setup.exe](https://github.com/gaulthh/personal-dashboard/releases/download/v0.1.1/personal-dashboard_0.1.1_x64-setup.exe) — NSIS установщик (рекомендую)
+- [personal-dashboard_0.1.1_x64_en-US.msi](https://github.com/gaulthh/personal-dashboard/releases/download/v0.1.1/personal-dashboard_0.1.1_x64_en-US.msi) — MSI для корпоративного развёртывания
 
 После запуска `.exe` Windows может предупредить о неизвестном издателе (приложение не подписано сертификатом) — это нормально для open-source. Нажмите «Подробнее» → «Выполнить в любом случае».
 
