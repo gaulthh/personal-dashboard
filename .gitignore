@@ -1,0 +1,41 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies / build output
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Whisper models (large binaries)
+*.bin
+*.gguf
+*.ggml
+
+# Internal development artifacts — концепт, backlog, slice-ТЗ, CLAUDE-rules.
+# Хранятся локально, не публикуются.
+/dev/
+
+# Claude Code workspace settings — local-only.
+.claude/
+
+# Backup старого .git перед пересозданием репозитория.
+# Можно безопасно удалить, когда новая история проверена.
+/.git.bak/
