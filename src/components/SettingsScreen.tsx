@@ -245,7 +245,8 @@ function DetectiveSettings() {
           />
           <p className="text-xs text-muted-foreground">
             Оставьте пустым для отключения LLM-анализа (только локальный).
-            Установите модель: <span className="font-mono">ollama pull llama3.2:3b</span>
+            Имя должно точно совпадать с тем, что показывает <span className="font-mono">ollama list</span>.
+            Рекомендации по выбору модели под твоё железо — в <span className="font-mono">OLLAMA_SETUP.md</span>.
           </p>
         </div>
 
@@ -431,7 +432,8 @@ function VoiceSettings() {
                        placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <p className="text-xs text-muted-foreground">
-            Установите модель: <span className="font-mono">ollama pull llama3.2:3b</span>
+            Имя должно точно совпадать с тем, что показывает <span className="font-mono">ollama list</span>.
+            Рекомендации по выбору модели — в <span className="font-mono">OLLAMA_SETUP.md</span>.
           </p>
         </div>
       </section>
