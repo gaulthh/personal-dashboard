@@ -82,14 +82,21 @@ grep -E "analytics|telemetry|sentry" package.json
 
 ### Готовый дистрибутив (Windows)
 
-Скачайте `personal-dashboard_0.1.0_x64-setup.exe` из релизов и установите.
+Скачать последнюю версию: [**Releases →**](https://github.com/gaulthh/personal-dashboard/releases/latest)
+
+Прямые ссылки на v0.1.0:
+
+- [personal-dashboard_0.1.0_x64-setup.exe](https://github.com/gaulthh/personal-dashboard/releases/download/v0.1.0/personal-dashboard_0.1.0_x64-setup.exe) — NSIS установщик (4 MB, рекомендую)
+- [personal-dashboard_0.1.0_x64_en-US.msi](https://github.com/gaulthh/personal-dashboard/releases/download/v0.1.0/personal-dashboard_0.1.0_x64_en-US.msi) — MSI для корпоративного развёртывания
+
+После запуска `.exe` Windows может предупредить о неизвестном издателе (приложение не подписано сертификатом) — это нормально для open-source. Нажмите «Подробнее» → «Выполнить в любом случае».
 
 ### Сборка из исходников
 
 Требуется: [Rust](https://rustup.rs/), [Node.js 18+](https://nodejs.org/), [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/gaulthh/personal-dashboard.git
 cd personal-dashboard
 npm install
 npm run tauri dev      # запуск в режиме разработки
