@@ -5,6 +5,7 @@ import { HabitSettings } from "@/components/HabitSettings";
 import { getAppConfig, saveVoiceConfig, saveDetectiveConfig } from "@/lib/tauri-api";
 import type { AppConfig } from "@/lib/tauri-api";
 import { useThemeStore, type Theme } from "@/store/themeStore";
+import { useTabsVisibilityStore, TOGGLEABLE_TABS } from "@/store/tabsVisibilityStore";
 
 type SettingsTab = "habits" | "voice" | "detective" | "appearance";
 
@@ -117,7 +118,58 @@ function AppearanceSettings() {
           Переключение применяется мгновенно. Настройка сохраняется в браузерном хранилище приложения.
         </p>
       </section>
+
+      <TabsVisibilitySettings />
     </div>
+  );
+}
+
+function TabsVisibilitySettings() {
+  const hidden = useTabsVisibilityStore((s) => s.hidden);
+  const toggle = useTabsVisibilityStore((s) => s.toggle);
+  const showAll = useTabsVisibilityStore((s) => s.showAll);
+
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+          Видимые вкладки
+        </h2>
+        {hidden.size > 0 && (
+          <button
+            type="button"
+            onClick={showAll}
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors border border-border rounded px-2 py-1"
+          >
+            Показать все
+          </button>
+        )}
+      </div>
+
+      <p className="text-xs text-muted-foreground">
+        Сними галочку, чтобы скрыть вкладку из навигации. Вкладку «Настройки» нельзя отключить.
+      </p>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {TOGGLEABLE_TABS.map((tab) => {
+          const checked = !hidden.has(tab.id);
+          return (
+            <label
+              key={tab.id}
+              className="flex items-center gap-3 rounded-md border border-border bg-background px-3 py-2 cursor-pointer hover:bg-accent/40 transition-colors"
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => toggle(tab.id)}
+                className="h-4 w-4 rounded border-input"
+              />
+              <span className="text-sm">{tab.label}</span>
+            </label>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

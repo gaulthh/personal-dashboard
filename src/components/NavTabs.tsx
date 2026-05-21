@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import type { ActiveTab } from "@/store/dayStore";
 import { useDayStore } from "@/store/dayStore";
 import { useInboxStore } from "@/store/inboxStore";
+import { useTabsVisibilityStore } from "@/store/tabsVisibilityStore";
 import { getTodayIso } from "@/lib/dates";
 
 const TABS: { id: ActiveTab; label: string }[] = [
@@ -46,7 +47,15 @@ export function NavTabs() {
   const setActiveTab = useDayStore((s) => s.setActiveTab);
   const currentDate = useDayStore((s) => s.currentDate);
   const inboxCount = useInboxStore((s) => s.items.length);
+  const hidden = useTabsVisibilityStore((s) => s.hidden);
   const isFuture = currentDate > getTodayIso();
+
+  // Если активная вкладка только что скрыта — перебросить на «Утро» (кроме settings, которая не скрывается).
+  useEffect(() => {
+    if (activeTab !== "settings" && hidden.has(activeTab)) {
+      setActiveTab("morning");
+    }
+  }, [hidden, activeTab, setActiveTab]);
 
   const [tabOrder, setTabOrder] = useState<ActiveTab[]>(loadOrder);
   const [dragTabId, setDragTabId] = useState<ActiveTab | null>(null);
@@ -67,8 +76,9 @@ export function NavTabs() {
       tabOrder
         .map((id) => TABS.find((t) => t.id === id)!)
         .filter(Boolean)
-        .filter((t) => !(isFuture && t.id === "evening")),
-    [tabOrder, isFuture],
+        .filter((t) => !(isFuture && t.id === "evening"))
+        .filter((t) => t.id === "settings" || !hidden.has(t.id)),
+    [tabOrder, isFuture, hidden],
   );
 
   // Вкладки в том порядке, который отображается прямо сейчас (live reorder во время drag)
