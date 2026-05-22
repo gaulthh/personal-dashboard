@@ -39,6 +39,14 @@ pub struct Task {
     /// держит fallback на цепочку через transferred_from).
     #[serde(default)]
     pub transfers: Vec<String>,
+    /// T25: время начала задачи в формате HH:MM. Если None — задача без привязки ко времени,
+    /// отображается в плоском списке, не в календарном таймлайне.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_slot: Option<String>,
+    /// T25: длительность задачи в минутах. Используется для рендеринга блока в таймлайне.
+    /// Если None — отображается как блок дефолтной высоты (30 минут).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_min: Option<u32>,
 }
 
 /// Ссылка на прочитанную книгу в конкретный день.

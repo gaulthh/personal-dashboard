@@ -1066,6 +1066,8 @@ mod tests {
             transferred_to: None,
             transferred_from: transferred_from.map(|s| s.into()),
             transfers: transfers.into_iter().map(|s| s.into()).collect(),
+            time_slot: None,
+            duration_min: None,
         }
     }
 
