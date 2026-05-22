@@ -1,13 +1,28 @@
 import { useState, useEffect, useRef } from "react";
 import { getAppConfig, oracleQuery } from "@/lib/tauri-api";
-import type { ChatMessage } from "@/lib/tauri-api";
+import type { ChatMessage, OracleMode, OracleSource } from "@/lib/tauri-api";
+
+const MODE_LABELS: { value: OracleMode; label: string; hint: string }[] = [
+  { value: "recent",   label: "Последние дни",   hint: "Контекст ограничен `lookback_days` из Настроек." },
+  { value: "semantic", label: "Вся история",     hint: "Семантический поиск top-K заметок по смыслу вопроса. Без оглядки на время." },
+  { value: "hybrid",   label: "Гибрид",          hint: "Top-K по смыслу + последние 7 дней. Универсальный режим." },
+];
+
+interface AssistantTurn {
+  role: "assistant";
+  content: string;
+  sources?: OracleSource[];
+}
+type ChatTurn = ChatMessage | AssistantTurn;
 
 export function OracleScreen() {
   const [model, setModel] = useState<string | null>(null);
-  const [history, setHistory] = useState<ChatMessage[]>([]);
+  const [history, setHistory] = useState<ChatTurn[]>([]);
   const [input, setInput] = useState("");
+  const [mode, setMode] = useState<OracleMode>("recent");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openSources, setOpenSources] = useState<Record<number, boolean>>({});
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -33,16 +48,26 @@ export function OracleScreen() {
 
     setInput("");
     setError(null);
-    const nextHistory: ChatMessage[] = [...history, { role: "user", content: question }];
+    const userTurn: ChatMessage = { role: "user", content: question };
+    const nextHistory: ChatTurn[] = [...history, userTurn];
     setHistory(nextHistory);
     setLoading(true);
 
     try {
-      const answer = await oracleQuery(question, history, currentModel);
-      setHistory([...nextHistory, { role: "assistant", content: answer }]);
+      // backend ожидает только role+content, фильтруем sources
+      const historyForApi: ChatMessage[] = history.map((m) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      }));
+      const response = await oracleQuery(question, historyForApi, currentModel, mode);
+      const assistantTurn: AssistantTurn = {
+        role: "assistant",
+        content: response.answer,
+        sources: response.sources,
+      };
+      setHistory([...nextHistory, assistantTurn]);
     } catch (e) {
       setError(String(e));
-      // remove the optimistic user message on failure
       setHistory(history);
     } finally {
       setLoading(false);
@@ -60,10 +85,12 @@ export function OracleScreen() {
   function clearConversation() {
     setHistory([]);
     setError(null);
+    setOpenSources({});
     inputRef.current?.focus();
   }
 
   const hasContent = history.length > 0 || loading;
+  const activeModeHint = MODE_LABELS.find((m) => m.value === mode)?.hint ?? "";
 
   return (
     <div className={hasContent ? "min-h-screen bg-background text-foreground flex flex-col" : "bg-background text-foreground"}>
@@ -92,6 +119,32 @@ export function OracleScreen() {
           )}
         </div>
 
+        {/* Переключатель режима */}
+        <div className="space-y-1">
+          <div className="flex gap-1 flex-wrap">
+            {MODE_LABELS.map((m) => {
+              const active = mode === m.value;
+              return (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => setMode(m.value)}
+                  className={[
+                    "text-xs px-3 py-1.5 rounded-full border transition-colors",
+                    active
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground hover:bg-accent/40",
+                  ].join(" ")}
+                  title={m.hint}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground/80 px-1">{activeModeHint}</p>
+        </div>
+
         {/* Сообщения */}
         <div className={hasContent ? "flex-1 space-y-4 min-h-0 overflow-y-auto" : "space-y-4"}>
           {history.length === 0 && !loading && (
@@ -102,23 +155,65 @@ export function OracleScreen() {
             </div>
           )}
 
-          {history.map((msg, i) => (
-            <div
-              key={i}
-              className={msg.role === "user" ? "flex justify-end" : "flex justify-start"}
-            >
-              <div
-                className={[
-                  "max-w-[85%] rounded-lg px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap",
-                  msg.role === "user"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-card border border-border text-foreground",
-                ].join(" ")}
-              >
-                {msg.content}
+          {history.map((msg, i) => {
+            const isUser = msg.role === "user";
+            const assistantSources = !isUser ? (msg as AssistantTurn).sources : undefined;
+            const hasSources = assistantSources && assistantSources.length > 0;
+            const sourcesOpen = !!openSources[i];
+
+            return (
+              <div key={i} className={isUser ? "flex justify-end" : "flex flex-col items-start gap-1.5"}>
+                <div
+                  className={[
+                    "max-w-[85%] rounded-lg px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap",
+                    isUser
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-card border border-border text-foreground",
+                  ].join(" ")}
+                >
+                  {msg.content}
+                </div>
+
+                {hasSources && (
+                  <div className="max-w-[85%] w-full">
+                    <button
+                      type="button"
+                      onClick={() => setOpenSources((prev) => ({ ...prev, [i]: !prev[i] }))}
+                      className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
+                    >
+                      <span>{sourcesOpen ? "▾" : "▸"}</span>
+                      <span>Использовано фрагментов: {assistantSources!.length}</span>
+                    </button>
+                    {sourcesOpen && (
+                      <div className="mt-2 space-y-1.5">
+                        {assistantSources!.map((src, j) => (
+                          <div
+                            key={`${i}-${j}`}
+                            className="text-xs rounded border border-border bg-card/50 px-3 py-2"
+                          >
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-medium text-foreground truncate">
+                                <span className="text-muted-foreground/70 mr-1">[{src.kind}]</span>
+                                {src.title}
+                              </span>
+                              {src.score < 1 && (
+                                <span className="text-muted-foreground/70 shrink-0 tabular-nums">
+                                  {src.score.toFixed(2)}
+                                </span>
+                              )}
+                            </div>
+                            {src.snippet && (
+                              <p className="text-muted-foreground mt-1 line-clamp-2">{src.snippet}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {loading && (
             <div className="flex justify-start">

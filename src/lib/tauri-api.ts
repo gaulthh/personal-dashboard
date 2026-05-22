@@ -448,10 +448,26 @@ export interface ChatMessage {
   content: string;
 }
 
+export type OracleMode = "recent" | "semantic" | "hybrid";
+
+export interface OracleSource {
+  kind: "note" | "book" | "person" | "program" | "retro" | "day";
+  id: string;
+  title: string;
+  snippet: string;
+  score: number;
+}
+
+export interface OracleResponse {
+  answer: string;
+  sources: OracleSource[];
+}
+
 export async function oracleQuery(
   question: string,
   history: ChatMessage[],
   model: string,
-): Promise<string> {
-  return invoke<string>("oracle_query", { question, history, model });
+  mode: OracleMode = "recent",
+): Promise<OracleResponse> {
+  return invoke<OracleResponse>("oracle_query", { question, history, model, mode });
 }

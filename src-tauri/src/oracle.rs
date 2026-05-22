@@ -11,6 +11,41 @@ pub struct ChatMessage {
     pub content: String,
 }
 
+/// Режим работы Oracle: какой контекст подбирать под вопрос.
+///
+/// - `Recent` — только за последние `lookback_days` дней (старое поведение).
+/// - `Semantic` — top-K самых релевантных заметок по cosine similarity, без оглядки на время.
+/// - `Hybrid` — top-K релевантных + последние 7 дней (для свежести).
+#[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum OracleMode {
+    Recent,
+    Semantic,
+    Hybrid,
+}
+
+impl Default for OracleMode {
+    fn default() -> Self { OracleMode::Recent }
+}
+
+/// Источник, использованный для формирования ответа Oracle. Возвращается на фронт
+/// для прозрачности: пользователь видит, на чём основан ответ.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct OracleSource {
+    pub kind: String,    // "note" | "book" | "person" | "program" | "retro" | "day"
+    pub id: String,
+    pub title: String,
+    pub snippet: String, // ~200 символов превью
+    pub score: f32,      // similarity score (0..1) или 1.0 для recent-режима
+}
+
+/// Ответ Oracle с указанием источников.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct OracleResponse {
+    pub answer: String,
+    pub sources: Vec<OracleSource>,
+}
+
 // ─── Системный промпт ─────────────────────────────────────────────────────────
 
 const ORACLE_SYSTEM: &str = r#"Ты — Oracle, персональный помощник для дашборда личного развития.
@@ -20,33 +55,62 @@ const ORACLE_SYSTEM: &str = r#"Ты — Oracle, персональный пом�
 
 // ─── Контекст из vault ───────────────────────────────────────────────────────
 
-pub fn build_oracle_context(vault_path: &Path, lookback_days: u32) -> String {
+/// Сколько top-K заметок брать в семантическом/гибридном режиме.
+const SEMANTIC_TOP_K: usize = 20;
+
+/// Сколько дней брать в гибридном режиме как «свежее окно».
+const HYBRID_RECENT_DAYS: i64 = 7;
+
+/// Строит контекст для Oracle. Возвращает `(текст_контекста, список_источников)`.
+///
+/// В режиме `Recent` источники — это заметки/книги/люди, попавшие в выборку, со score=1.0.
+/// В режимах `Semantic`/`Hybrid` источники включают cosine score из embedding-поиска.
+pub async fn build_oracle_context(
+    vault_path: &Path,
+    question: &str,
+    mode: OracleMode,
+    lookback_days: u32,
+) -> (String, Vec<OracleSource>) {
     let today = Local::now().date_naive();
-    let from = today - chrono::Duration::days(lookback_days as i64 - 1);
-    let from_str = from.format("%Y-%m-%d").to_string();
-    let to_str   = today.format("%Y-%m-%d").to_string();
-
     let mut ctx = format!("Сегодня: {}\n", today.format("%Y-%m-%d"));
+    let mut sources: Vec<OracleSource> = Vec::new();
 
-    // ── Дни ──────────────────────────────────────────────────────────────────
-    let days = crate::day::read_days_range(vault_path, &from_str, &to_str).unwrap_or_default();
-    let mut sorted = days;
-    sorted.sort_by(|a, b| b.date.cmp(&a.date));
+    // ── Дни (recent + hybrid: оба тянут окно lookback или последние 7 дней) ────
+    let days_lookback = match mode {
+        OracleMode::Recent => lookback_days as i64,
+        OracleMode::Hybrid => HYBRID_RECENT_DAYS,
+        OracleMode::Semantic => 0,
+    };
+    if days_lookback > 0 {
+        let from = today - chrono::Duration::days(days_lookback - 1);
+        let from_str = from.format("%Y-%m-%d").to_string();
+        let to_str   = today.format("%Y-%m-%d").to_string();
+        let days = crate::day::read_days_range(vault_path, &from_str, &to_str).unwrap_or_default();
+        let mut sorted = days;
+        sorted.sort_by(|a, b| b.date.cmp(&a.date));
 
-    ctx.push_str("\n[ДНЕВНИКОВЫЕ ЗАПИСИ]\n");
-    let mut written = 0;
-    for day in &sorted {
-        if written >= 7 { break; }
-        let body = crate::day::read_day_body(vault_path, &day.date)
-            .unwrap_or(None)
-            .unwrap_or_default();
-        if body.trim().is_empty() { continue; }
-        let snippet: String = body.chars().take(400).collect();
-        ctx.push_str(&format!("{}: {}\n", day.date, snippet.replace('\n', " ")));
-        written += 1;
+        ctx.push_str("\n[ДНЕВНИКОВЫЕ ЗАПИСИ]\n");
+        let mut written = 0;
+        for day in &sorted {
+            if written >= 7 { break; }
+            let body = crate::day::read_day_body(vault_path, &day.date)
+                .unwrap_or(None)
+                .unwrap_or_default();
+            if body.trim().is_empty() { continue; }
+            let snippet: String = body.chars().take(400).collect();
+            ctx.push_str(&format!("{}: {}\n", day.date, snippet.replace('\n', " ")));
+            sources.push(OracleSource {
+                kind: "day".to_string(),
+                id: day.date.clone(),
+                title: day.date.clone(),
+                snippet: snippet.chars().take(200).collect(),
+                score: 1.0,
+            });
+            written += 1;
+        }
     }
 
-    // ── Цели ─────────────────────────────────────────────────────────────────
+    // ── Цели — всегда (для свежего контекста, что вообще преследуем) ─────────
     let goals = crate::goals::list_goals(vault_path, false).unwrap_or_default();
     if !goals.is_empty() {
         ctx.push_str("\n[ЦЕЛИ]\n");
@@ -62,22 +126,65 @@ pub fn build_oracle_context(vault_path: &Path, lookback_days: u32) -> String {
         }
     }
 
-    // ── Заметки ───────────────────────────────────────────────────────────────
-    let notes = crate::notes::list_notes(vault_path).unwrap_or_default();
-    if !notes.is_empty() {
-        ctx.push_str("\n[ЗАМЕТКИ]\n");
-        for note in notes.iter().take(15) {
-            let title = if note.title.is_empty() { &note.id } else { &note.title };
-            let snippet: String = note.body.chars().take(150).collect();
-            if snippet.trim().is_empty() {
-                ctx.push_str(&format!("- «{}»\n", title));
-            } else {
-                ctx.push_str(&format!("- «{}»: {}\n", title, snippet.replace('\n', " ")));
+    // ── Заметки: режим-зависимо ──────────────────────────────────────────────
+    match mode {
+        OracleMode::Recent => {
+            // старое поведение — первые 15 заметок без сортировки по релевантности
+            let notes = crate::notes::list_notes(vault_path).unwrap_or_default();
+            if !notes.is_empty() {
+                ctx.push_str("\n[ЗАМЕТКИ]\n");
+                for note in notes.iter().take(15) {
+                    let title = if note.title.is_empty() { &note.id } else { &note.title };
+                    let snippet: String = note.body.chars().take(150).collect();
+                    if snippet.trim().is_empty() {
+                        ctx.push_str(&format!("- «{}»\n", title));
+                    } else {
+                        ctx.push_str(&format!("- «{}»: {}\n", title, snippet.replace('\n', " ")));
+                    }
+                    sources.push(OracleSource {
+                        kind: "note".to_string(),
+                        id: note.id.clone(),
+                        title: title.to_string(),
+                        snippet: snippet.chars().take(200).collect(),
+                        score: 1.0,
+                    });
+                }
+            }
+        }
+        OracleMode::Semantic | OracleMode::Hybrid => {
+            // Семантический поиск top-K по embedding'ам.
+            // Не падаем, если Ollama недоступен — просто пропускаем секцию.
+            match crate::notes::find_similar_notes(vault_path, question, "", SEMANTIC_TOP_K as u32).await {
+                Ok(candidates) if !candidates.is_empty() => {
+                    ctx.push_str("\n[РЕЛЕВАНТНЫЕ ЗАМЕТКИ (по смыслу вопроса)]\n");
+                    for cand in &candidates {
+                        let title = if cand.note.title.is_empty() { &cand.note.id } else { &cand.note.title };
+                        // в Semantic/Hybrid режимах берём больше тела заметки — это и есть основной контекст
+                        let snippet: String = cand.note.body.chars().take(400).collect();
+                        ctx.push_str(&format!("- «{}» [{:.2}]: {}\n", title, cand.score, snippet.replace('\n', " ")));
+                        sources.push(OracleSource {
+                            kind: "note".to_string(),
+                            id: cand.note.id.clone(),
+                            title: title.to_string(),
+                            snippet: snippet.chars().take(200).collect(),
+                            score: cand.score,
+                        });
+                    }
+                }
+                Ok(_) => {
+                    ctx.push_str("\n[РЕЛЕВАНТНЫЕ ЗАМЕТКИ]\nНичего не найдено по смыслу вопроса.\n");
+                }
+                Err(e) => {
+                    ctx.push_str(&format!(
+                        "\n[ПРИМЕЧАНИЕ] Семантический поиск недоступен (вероятно, Ollama не запущен): {}\n",
+                        e
+                    ));
+                }
             }
         }
     }
 
-    // ── Читаемые книги ────────────────────────────────────────────────────────
+    // ── Читаемые книги — всегда ──────────────────────────────────────────────
     let books = crate::objects::list_books(vault_path).unwrap_or_default();
     let reading: Vec<_> = books.iter().filter(|b| b.status == "reading").collect();
     if !reading.is_empty() {
@@ -92,7 +199,7 @@ pub fn build_oracle_context(vault_path: &Path, lookback_days: u32) -> String {
         }
     }
 
-    // ── Люди ─────────────────────────────────────────────────────────────────
+    // ── Люди — всегда ────────────────────────────────────────────────────────
     let people = crate::objects::list_people(vault_path).unwrap_or_default();
     if !people.is_empty() {
         ctx.push_str("\n[ЛЮДИ]\n");
@@ -101,7 +208,7 @@ pub fn build_oracle_context(vault_path: &Path, lookback_days: u32) -> String {
         }
     }
 
-    // ── Программы тренировок ──────────────────────────────────────────────────
+    // ── Программы тренировок — всегда ────────────────────────────────────────
     let programs = crate::objects::list_training_programs(vault_path).unwrap_or_default();
     if !programs.is_empty() {
         ctx.push_str("\n[ПРОГРАММЫ ТРЕНИРОВОК]\n");
@@ -110,7 +217,7 @@ pub fn build_oracle_context(vault_path: &Path, lookback_days: u32) -> String {
         }
     }
 
-    ctx
+    (ctx, sources)
 }
 
 // ─── Запрос к Ollama ─────────────────────────────────────────────────────────
@@ -121,12 +228,13 @@ pub async fn query_oracle(
     history: &[ChatMessage],
     model: &str,
     lookback_days: u32,
-) -> Result<String, String> {
+    mode: OracleMode,
+) -> Result<OracleResponse, String> {
     if model.is_empty() {
         return Err("Не настроена модель Ollama. Укажите модель в Настройках → Pattern Detective.".to_string());
     }
 
-    let context = build_oracle_context(vault_path, lookback_days);
+    let (context, sources) = build_oracle_context(vault_path, question, mode, lookback_days).await;
     let system_content = format!("{}\n\n[ДАННЫЕ ХРАНИЛИЩА]\n{}", ORACLE_SYSTEM, context);
 
     let mut messages: Vec<serde_json::Value> = vec![
@@ -173,7 +281,10 @@ pub async fn query_oracle(
         .as_str()
         .ok_or_else(|| "Пустой ответ от Ollama".to_string())?;
 
-    Ok(text.trim().to_string())
+    Ok(OracleResponse {
+        answer: text.trim().to_string(),
+        sources,
+    })
 }
 
 // ─── Тесты ───────────────────────────────────────────────────────────────────
@@ -183,16 +294,16 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
-    #[test]
-    fn build_context_empty_vault_has_today() {
+    #[tokio::test]
+    async fn build_context_empty_vault_has_today() {
         let dir = TempDir::new().unwrap();
         crate::vault::init_vault(dir.path()).unwrap();
-        let ctx = build_oracle_context(dir.path(), 14);
+        let (ctx, _) = build_oracle_context(dir.path(), "", OracleMode::Recent, 14).await;
         assert!(ctx.starts_with("Сегодня:"), "контекст должен начинаться с даты");
     }
 
-    #[test]
-    fn build_context_includes_book_title() {
+    #[tokio::test]
+    async fn build_context_includes_book_title() {
         let dir = TempDir::new().unwrap();
         crate::vault::init_vault(dir.path()).unwrap();
 
@@ -211,7 +322,7 @@ mod tests {
         };
         crate::objects::save_book(dir.path(), book).unwrap();
 
-        let ctx = build_oracle_context(dir.path(), 14);
+        let (ctx, _) = build_oracle_context(dir.path(), "", OracleMode::Recent, 14).await;
         assert!(ctx.contains("Атомные привычки"), "контекст должен содержать название книги");
     }
 }

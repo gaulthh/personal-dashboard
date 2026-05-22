@@ -169,12 +169,21 @@ async fn oracle_query(
     question: String,
     history: Vec<oracle::ChatMessage>,
     model: String,
-) -> Result<String, String> {
+    mode: Option<oracle::OracleMode>,
+) -> Result<oracle::OracleResponse, String> {
     let config = load_config()
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "vault не сконфигурирован".to_string())?;
     let lookback = config.detective_lookback_days;
-    oracle::query_oracle(&PathBuf::from(&config.vault_path), &question, &history, &model, lookback).await
+    let oracle_mode = mode.unwrap_or_default();
+    oracle::query_oracle(
+        &PathBuf::from(&config.vault_path),
+        &question,
+        &history,
+        &model,
+        lookback,
+        oracle_mode,
+    ).await
 }
 
 /// Возвращает данные для графа связей (T16): узлы + рёбра.
