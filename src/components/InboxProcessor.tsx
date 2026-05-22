@@ -182,8 +182,8 @@ export function InboxProcessor({ item, goals, onAccept, onClose }: InboxProcesso
         {/* Error */}
         {state === "error" && (
           <div className="space-y-3">
-            <div className="rounded-lg border border-destructive bg-destructive/10 px-3 py-2">
-              <p className="text-sm text-destructive">{errorMsg}</p>
+            <div className="rounded-lg border border-destructive bg-destructive/10 px-3 py-2 max-h-64 overflow-y-auto">
+              <p className="text-xs text-destructive whitespace-pre-wrap font-mono break-words">{errorMsg}</p>
             </div>
             <div className="flex gap-2">
               <Button onClick={handleSendToClaude} className="flex-1">

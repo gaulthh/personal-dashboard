@@ -114,6 +114,28 @@ pub fn delete_inbox_item(vault_path: &Path, id: &str) -> Result<(), VaultError> 
     Ok(())
 }
 
+/// Пытается найти полный путь к исполняемому файлу `claude` через PATH-резолюшен.
+/// Возвращает None если не нашли.
+fn resolve_claude_path() -> Option<std::path::PathBuf> {
+    // Пробуем стандартные имена под Windows и Unix.
+    let candidates: &[&str] = if cfg!(target_os = "windows") {
+        &["claude.cmd", "claude.exe", "claude"]
+    } else {
+        &["claude"]
+    };
+
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        for name in candidates {
+            let full = dir.join(name);
+            if full.is_file() {
+                return Some(full);
+            }
+        }
+    }
+    None
+}
+
 /// Запускает `claude -p <prompt>` как субпроцесс и возвращает stdout.
 /// Если `claude` не найден в PATH — возвращает понятное сообщение об ошибке.
 pub fn run_claude(prompt: &str) -> Result<String, String> {
@@ -132,12 +154,30 @@ pub fn run_claude(prompt: &str) -> Result<String, String> {
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
     } else {
+        // Собираем диагностический отчёт — exit code + stderr + stdout + резолюшен пути.
+        // Иначе в installed-режиме непонятно почему claude падает: stderr может быть пустым,
+        // PATH может быть другим, или claude не находит свои creds.
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        Err(if stderr.trim().is_empty() {
-            format!("claude завершился с кодом {:?}", output.status.code())
-        } else {
-            stderr
-        })
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let resolved = resolve_claude_path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "не удалось найти claude в PATH".to_string());
+        let path_var = std::env::var("PATH").unwrap_or_else(|_| "(PATH не задан)".to_string());
+
+        let mut msg = format!(
+            "claude завершился с кодом {:?}\n",
+            output.status.code()
+        );
+        if !stderr.trim().is_empty() {
+            msg.push_str(&format!("\nstderr:\n{}\n", stderr.trim()));
+        }
+        if !stdout.trim().is_empty() {
+            msg.push_str(&format!("\nstdout:\n{}\n", stdout.trim()));
+        }
+        msg.push_str(&format!("\nразрешённый путь к claude: {}\n", resolved));
+        msg.push_str(&format!("\nPATH:\n{}", path_var));
+
+        Err(msg)
     }
 }
 
