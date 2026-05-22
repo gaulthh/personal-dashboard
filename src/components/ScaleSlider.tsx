@@ -34,13 +34,13 @@ export function ScaleSlider({
           className="flex-1 accent-primary cursor-pointer"
         />
         <span className="text-sm text-muted-foreground w-4">{rangeMax}</span>
-        <span className="text-lg font-semibold w-6 text-center">{current}</span>
       </div>
       <p
         key={current}
-        className="text-sm text-foreground min-h-[1.25rem] animate-in fade-in duration-200"
+        className="flex items-baseline gap-2 min-h-[1.5rem] animate-in fade-in duration-200"
       >
-        {description}
+        <span className="text-xl font-semibold text-foreground leading-none">{current}.</span>
+        <span className="text-sm text-foreground">{description}</span>
       </p>
     </div>
   );

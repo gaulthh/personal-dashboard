@@ -238,20 +238,47 @@ export function MorningScreen() {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm text-muted-foreground" htmlFor="sleep-hours">
-                  Сон (ч.)
+                <label className="text-sm text-muted-foreground">
+                  Длительность сна
                 </label>
-                <input
-                  id="sleep-hours"
-                  type="number"
-                  min={0}
-                  max={24}
-                  step={0.25}
-                  value={sleepHours ?? ""}
-                  onChange={(e) => setSleepHours(e.target.value === "" ? null : Number(e.target.value))}
-                  placeholder="7.5"
-                  className="block w-24 rounded border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    id="sleep-hours"
+                    type="number"
+                    min={0}
+                    max={24}
+                    step={1}
+                    value={sleepHours === null ? "" : Math.floor(sleepHours)}
+                    onChange={(e) => {
+                      const h = e.target.value === "" ? 0 : Math.max(0, Math.min(24, Math.floor(Number(e.target.value))));
+                      const mins = sleepHours === null ? 0 : Math.round((sleepHours - Math.floor(sleepHours)) * 60);
+                      const newDecimal = h + mins / 60;
+                      setSleepHours(e.target.value === "" && mins === 0 ? null : newDecimal);
+                    }}
+                    placeholder="7"
+                    aria-label="часы"
+                    className="block w-16 rounded border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring text-center"
+                  />
+                  <span className="text-sm text-muted-foreground">ч.</span>
+                  <input
+                    id="sleep-minutes"
+                    type="number"
+                    min={0}
+                    max={59}
+                    step={5}
+                    value={sleepHours === null ? "" : Math.round((sleepHours - Math.floor(sleepHours)) * 60)}
+                    onChange={(e) => {
+                      const m = e.target.value === "" ? 0 : Math.max(0, Math.min(59, Math.floor(Number(e.target.value))));
+                      const hrs = sleepHours === null ? 0 : Math.floor(sleepHours);
+                      const newDecimal = hrs + m / 60;
+                      setSleepHours(e.target.value === "" && hrs === 0 ? null : newDecimal);
+                    }}
+                    placeholder="30"
+                    aria-label="минуты"
+                    className="block w-16 rounded border border-border bg-background px-2 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring text-center"
+                  />
+                  <span className="text-sm text-muted-foreground">мин.</span>
+                </div>
               </div>
             </div>
 
