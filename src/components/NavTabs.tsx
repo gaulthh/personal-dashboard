@@ -18,6 +18,7 @@ const TABS: { id: ActiveTab; label: string }[] = [
   { id: "scales",       label: "Шкалы" },
   { id: "voiceArchive", label: "Голосовой архив" },
   { id: "oracle",       label: "Oracle" },
+  { id: "assistant",    label: "Помощник" },
   { id: "graph",        label: "Граф" },
   { id: "settings",     label: "Настройки" },
 ];

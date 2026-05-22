@@ -16,6 +16,7 @@ import { NotesScreen } from "@/components/NotesScreen";
 import { ScalesScreen } from "@/components/ScalesScreen";
 import { VoiceArchiveScreen } from "@/components/VoiceArchiveScreen";
 import { OracleScreen } from "@/components/OracleScreen";
+import { AssistantScreen } from "@/components/AssistantScreen";
 import { GraphScreen } from "@/components/GraphScreen";
 import { useDayStore } from "@/store/dayStore";
 import { useInboxStore } from "@/store/inboxStore";
@@ -115,6 +116,7 @@ function App() {
         {effectiveTab === "scales"      && <ScalesScreen />}
         {effectiveTab === "voiceArchive" && <VoiceArchiveScreen />}
         {effectiveTab === "oracle"      && <OracleScreen />}
+        {effectiveTab === "assistant"   && <AssistantScreen />}
         {effectiveTab === "graph"       && <GraphScreen />}
         {effectiveTab === "settings"    && <SettingsScreen />}
       </div>

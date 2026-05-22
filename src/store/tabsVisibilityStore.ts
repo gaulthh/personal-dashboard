@@ -15,6 +15,7 @@ export const TOGGLEABLE_TABS: { id: Exclude<ActiveTab, "settings">; label: strin
   { id: "scales",       label: "Шкалы" },
   { id: "voiceArchive", label: "Голосовой архив" },
   { id: "oracle",       label: "Oracle" },
+  { id: "assistant",    label: "Помощник" },
   { id: "graph",        label: "Граф" },
 ];
 

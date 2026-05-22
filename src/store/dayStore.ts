@@ -12,7 +12,7 @@ import {
 } from "@/lib/tauri-api";
 import { addDays } from "@/lib/dates";
 
-export type ActiveTab = "morning" | "evening" | "inbox" | "tasks" | "notes" | "feed" | "charts" | "goals" | "goalsList" | "scales" | "voiceArchive" | "oracle" | "graph" | "settings";
+export type ActiveTab = "morning" | "evening" | "inbox" | "tasks" | "notes" | "feed" | "charts" | "goals" | "goalsList" | "scales" | "voiceArchive" | "oracle" | "assistant" | "graph" | "settings";
 
 function defaultEntry(type: HabitType): HabitEntry {
   if (type === "duration_min_sec") return { minutes: 0, seconds: 0 };

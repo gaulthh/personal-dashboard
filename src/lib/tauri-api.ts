@@ -471,3 +471,17 @@ export async function oracleQuery(
 ): Promise<OracleResponse> {
   return invoke<OracleResponse>("oracle_query", { question, history, model, mode });
 }
+
+// ── T23: Assistant (гид по функциям приложения) ─────────────────────────────
+
+export interface AssistantResponse {
+  answer: string;
+}
+
+export async function assistantQuery(
+  question: string,
+  history: ChatMessage[],
+  model: string,
+): Promise<AssistantResponse> {
+  return invoke<AssistantResponse>("assistant_query", { question, history, model });
+}

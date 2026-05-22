@@ -10,6 +10,7 @@ mod detective;
 mod objects;
 mod scales;
 mod oracle;
+mod assistant;
 mod graph;
 
 use std::path::PathBuf;
@@ -183,6 +184,26 @@ async fn oracle_query(
         &model,
         lookback,
         oracle_mode,
+    ).await
+}
+
+/// T23: AI-гид по функциям приложения — отвечает на вопросы про сам инструмент.
+/// В отличие от Oracle (вопросы по данным vault'а), Assistant получает USER_GUIDE.md
+/// + лёгкий снимок состояния пользователя как контекст.
+#[tauri::command]
+async fn assistant_query(
+    question: String,
+    history: Vec<oracle::ChatMessage>,
+    model: String,
+) -> Result<assistant::AssistantResponse, String> {
+    let config = load_config()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "vault не сконфигурирован".to_string())?;
+    assistant::query_assistant(
+        &PathBuf::from(&config.vault_path),
+        &question,
+        &history,
+        &model,
     ).await
 }
 
@@ -969,6 +990,7 @@ pub fn run() {
             get_detective_insights,
             run_pattern_detective,
             oracle_query,
+            assistant_query,
             transcribe_audio,
             parse_daily_log,
             apply_day_parse_results,
