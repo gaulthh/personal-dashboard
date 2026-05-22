@@ -114,42 +114,78 @@ pub fn delete_inbox_item(vault_path: &Path, id: &str) -> Result<(), VaultError> 
     Ok(())
 }
 
-/// Пытается найти полный путь к исполняемому файлу `claude` через PATH-резолюшен.
-/// Возвращает None если не нашли.
+/// Пытается найти полный путь к исполняемому файлу `claude`.
+///
+/// Сначала — через PATH-резолюшен. Если не нашли (например, потому что Tauri-процесс,
+/// запущенный через ярлык, унаследовал stale PATH от explorer'а без user-добавок) —
+/// проверяем известные fallback-локации, куда обычно ставится Claude Code CLI:
+/// - `%USERPROFILE%\.local\bin\claude.exe` (стандартный путь установщика Anthropic)
+/// - `%APPDATA%\npm\claude.cmd` (если установлен через npm globally)
 fn resolve_claude_path() -> Option<std::path::PathBuf> {
-    // Пробуем стандартные имена под Windows и Unix.
-    let candidates: &[&str] = if cfg!(target_os = "windows") {
+    let exe_names: &[&str] = if cfg!(target_os = "windows") {
         &["claude.cmd", "claude.exe", "claude"]
     } else {
         &["claude"]
     };
 
-    let path_var = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path_var) {
-        for name in candidates {
-            let full = dir.join(name);
-            if full.is_file() {
-                return Some(full);
+    // Первичный поиск через PATH.
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            for name in exe_names {
+                let full = dir.join(name);
+                if full.is_file() {
+                    return Some(full);
+                }
             }
         }
     }
+
+    // Fallback-локации. Только Windows — на Unix претензий к PATH меньше.
+    #[cfg(target_os = "windows")]
+    {
+        let mut fallback_dirs: Vec<std::path::PathBuf> = Vec::new();
+
+        // %USERPROFILE%\.local\bin
+        if let Ok(home) = std::env::var("USERPROFILE") {
+            fallback_dirs.push(std::path::PathBuf::from(&home).join(".local").join("bin"));
+        }
+
+        // %APPDATA%\npm
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            fallback_dirs.push(std::path::PathBuf::from(&appdata).join("npm"));
+        }
+
+        for dir in fallback_dirs {
+            for name in exe_names {
+                let full = dir.join(name);
+                if full.is_file() {
+                    return Some(full);
+                }
+            }
+        }
+    }
+
     None
 }
 
 /// Запускает `claude -p <prompt>` как субпроцесс и возвращает stdout.
-/// Если `claude` не найден в PATH — возвращает понятное сообщение об ошибке.
+///
+/// Использует прямой полный путь до `claude.exe` (через `resolve_claude_path`), а не
+/// доверяет резолюшену через CreateProcess: в installed-режиме PATH может быть stale,
+/// и `Command::new("claude")` фейлит даже когда CLI прекрасно работает в PowerShell.
 pub fn run_claude(prompt: &str) -> Result<String, String> {
-    let output = crate::util::build_command("claude")
+    let claude_path = resolve_claude_path()
+        .ok_or_else(|| {
+            "Не найден claude CLI. Убедитесь, что Claude Code установлен \
+             (обычно в %USERPROFILE%\\.local\\bin или %APPDATA%\\npm) \
+             и доступен в PATH.".to_string()
+        })?;
+
+    let output = crate::util::build_command(&claude_path)
         .arg("-p")
         .arg(prompt)
         .output()
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                "Не найден claude CLI. Убедитесь, что Claude Code установлен и доступен в PATH.".to_string()
-            } else {
-                format!("Не удалось запустить claude: {}", e)
-            }
-        })?;
+        .map_err(|e| format!("Не удалось запустить claude ({}): {}", claude_path.display(), e))?;
 
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
