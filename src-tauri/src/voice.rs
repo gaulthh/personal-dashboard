@@ -53,8 +53,8 @@ pub fn transcribe_audio_impl(
         tmp.into_temp_path() // закрывает handle, файл остаётся до конца блока
     };
 
-    // Запускаем whisper-cli
-    let output = std::process::Command::new(whisper_bin_path)
+    // Запускаем whisper-cli (без открывающегося консольного окна на Windows)
+    let output = crate::util::build_command(whisper_bin_path)
         .args([
             "-m",
             whisper_model_path,

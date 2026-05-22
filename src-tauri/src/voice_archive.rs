@@ -155,7 +155,7 @@ pub fn transcribe_archive_file(
     let wav_tmp: Option<PathBuf> = if !WHISPER_NATIVE.contains(&orig_ext.as_str()) {
         let wav = std::env::temp_dir().join(format!("whisper_wav_{ts}.wav"));
         let ffmpeg_bin = if ffmpeg_path.is_empty() { "ffmpeg" } else { ffmpeg_path };
-        let conv = std::process::Command::new(ffmpeg_bin)
+        let conv = crate::util::build_command(ffmpeg_bin)
             .args([
                 "-i", after_ascii.to_str().unwrap_or(""),
                 "-ar", "16000",
@@ -184,7 +184,7 @@ pub fn transcribe_archive_file(
 
     let effective = wav_tmp.as_deref().unwrap_or(after_ascii);
 
-    let output = std::process::Command::new(whisper_bin_path)
+    let output = crate::util::build_command(whisper_bin_path)
         .args([
             "-m", whisper_model_path,
             "-f", effective.to_str().unwrap_or(""),

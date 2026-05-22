@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 use serde::{Deserialize, Serialize};
 use crate::vault::VaultError;
 
@@ -118,7 +117,7 @@ pub fn delete_inbox_item(vault_path: &Path, id: &str) -> Result<(), VaultError> 
 /// Запускает `claude -p <prompt>` как субпроцесс и возвращает stdout.
 /// Если `claude` не найден в PATH — возвращает понятное сообщение об ошибке.
 pub fn run_claude(prompt: &str) -> Result<String, String> {
-    let output = Command::new("claude")
+    let output = crate::util::build_command("claude")
         .arg("-p")
         .arg(prompt)
         .output()

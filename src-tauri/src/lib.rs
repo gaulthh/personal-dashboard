@@ -1,4 +1,5 @@
 mod config;
+mod util;
 pub mod day;
 mod vault;
 mod goals;
