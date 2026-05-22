@@ -54,7 +54,13 @@ export function TaskList() {
     await persistTasks(updated);
   }
 
-  async function addTask(title: string, goalId: string | null, source: TaskSource) {
+  async function addTask(
+    title: string,
+    goalId: string | null,
+    source: TaskSource,
+    timeSlot: string | null,
+    durationMin: number | null,
+  ) {
     const newId = `task-${currentDate}-${String(tasks.length + 1).padStart(3, "0")}`;
     const newTask: Task = {
       id: newId,
@@ -65,6 +71,8 @@ export function TaskList() {
       transferred_to: null,
       transferred_from: null,
       transfers: [],
+      time_slot: timeSlot,
+      duration_min: durationMin,
     };
     await persistTasks([...tasks, newTask]);
     setFormOpen(false);

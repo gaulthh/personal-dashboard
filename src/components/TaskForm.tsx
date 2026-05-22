@@ -6,7 +6,15 @@ import type { TaskSource } from "@/types/day";
 interface TaskFormProps {
   open: boolean;
   goals: Goal[];
-  onSave: (title: string, goalId: string | null, source: TaskSource) => void;
+  /** Опционально — предзаполнить время (например, при клике на пустой слот таймлайна). */
+  initialTimeSlot?: string | null;
+  onSave: (
+    title: string,
+    goalId: string | null,
+    source: TaskSource,
+    timeSlot: string | null,
+    durationMin: number | null,
+  ) => void;
   onClose: () => void;
 }
 
@@ -18,25 +26,31 @@ const SOURCE_OPTIONS: { value: TaskSource; label: string }[] = [
   { value: "from_claude", label: "От Claude" },
 ];
 
-export function TaskForm({ open, goals, onSave, onClose }: TaskFormProps) {
-  const [title, setTitle]   = useState("");
-  const [goalId, setGoalId] = useState<string>("");
-  const [source, setSource] = useState<TaskSource>("manual");
+export function TaskForm({ open, goals, initialTimeSlot, onSave, onClose }: TaskFormProps) {
+  const [title, setTitle]         = useState("");
+  const [goalId, setGoalId]       = useState<string>("");
+  const [source, setSource]       = useState<TaskSource>("manual");
+  const [timeSlot, setTimeSlot]   = useState<string>("");
+  const [durationMin, setDurationMin] = useState<string>("");
 
   useEffect(() => {
     if (open) {
       setTitle("");
       setGoalId("");
       setSource("manual");
+      setTimeSlot(initialTimeSlot ?? "");
+      setDurationMin("");
     }
-  }, [open]);
+  }, [open, initialTimeSlot]);
 
   if (!open) return null;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
-    onSave(title.trim(), goalId || null, source);
+    const time = timeSlot.trim() || null;
+    const duration = durationMin.trim() ? Math.max(1, Number(durationMin)) : null;
+    onSave(title.trim(), goalId || null, source, time, duration);
   }
 
   const activeGoals = goals.filter((g) => g.status === "active" || g.status === "reopened");
@@ -88,6 +102,34 @@ export function TaskForm({ open, goals, onSave, onClose }: TaskFormProps) {
               ))}
             </select>
           </div>
+
+          <div className="flex gap-3">
+            <div className="flex-1">
+              <label className="text-xs text-muted-foreground mb-1 block">Время начала</label>
+              <input
+                type="time"
+                value={timeSlot}
+                onChange={(e) => setTimeSlot(e.target.value)}
+                className="w-full rounded border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+              />
+            </div>
+            <div className="w-28">
+              <label className="text-xs text-muted-foreground mb-1 block">Длительность (мин)</label>
+              <input
+                type="number"
+                min={1}
+                max={1440}
+                step={15}
+                value={durationMin}
+                onChange={(e) => setDurationMin(e.target.value)}
+                placeholder="—"
+                className="w-full rounded border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring text-center"
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground/70 -mt-2">
+            Время и длительность опциональны. Задачи без времени отображаются в плоском списке.
+          </p>
 
           <div className="flex gap-2 pt-2">
             <Button type="submit" className="flex-1">Добавить</Button>

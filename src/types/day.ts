@@ -12,6 +12,10 @@ export interface Task {
   transferred_to: string | null;
   transferred_from: string | null;
   transfers: string[];
+  /** T25: время начала задачи в формате HH:MM. null/undefined — задача без привязки ко времени. */
+  time_slot?: string | null;
+  /** T25: длительность в минутах. */
+  duration_min?: number | null;
 }
 
 /** Задача с прикреплённой датой дня — используется во вкладке «Задачи»
