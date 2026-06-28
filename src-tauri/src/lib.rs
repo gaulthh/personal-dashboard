@@ -66,6 +66,18 @@ fn set_vault_path(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Сбрасывает путь к vault в конфиге (vault_path = ""), сохраняя остальные настройки.
+/// После вызова приложение должно перейти в онбординг.
+#[tauri::command]
+fn clear_vault_path() -> Result<(), String> {
+    let existing = load_config().map_err(|e| e.to_string())?;
+    if let Some(mut c) = existing {
+        c.vault_path = String::new();
+        save_config(&c).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Возвращает всю конфигурацию приложения (включая голосовые настройки).
 #[tauri::command]
 fn get_app_config() -> Result<AppConfig, String> {
@@ -984,6 +996,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_vault_path,
             set_vault_path,
+            clear_vault_path,
             is_vault_valid,
             get_app_config,
             save_voice_config,

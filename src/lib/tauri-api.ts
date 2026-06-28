@@ -30,6 +30,18 @@ export interface VisionData {
   modified: string | null;
 }
 
+export async function getVaultPath(): Promise<string | null> {
+  return invoke<string | null>("get_vault_path");
+}
+
+export async function setVaultPath(path: string): Promise<void> {
+  return invoke<void>("set_vault_path", { path });
+}
+
+export async function clearVaultPath(): Promise<void> {
+  return invoke<void>("clear_vault_path");
+}
+
 export async function readVision(): Promise<VisionData | null> {
   return invoke<VisionData | null>("read_vision");
 }

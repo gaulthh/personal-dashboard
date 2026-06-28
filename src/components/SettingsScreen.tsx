@@ -2,12 +2,19 @@ import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
 import { HabitSettings } from "@/components/HabitSettings";
-import { getAppConfig, saveVoiceConfig, saveDetectiveConfig } from "@/lib/tauri-api";
+import {
+  getAppConfig,
+  saveVoiceConfig,
+  saveDetectiveConfig,
+  getVaultPath,
+  setVaultPath,
+  clearVaultPath,
+} from "@/lib/tauri-api";
 import type { AppConfig } from "@/lib/tauri-api";
 import { useThemeStore, type Theme } from "@/store/themeStore";
 import { useTabsVisibilityStore, TOGGLEABLE_TABS } from "@/store/tabsVisibilityStore";
 
-type SettingsTab = "habits" | "voice" | "detective" | "appearance";
+type SettingsTab = "habits" | "voice" | "detective" | "appearance" | "vault";
 
 export function SettingsScreen() {
   const [tab, setTab] = useState<SettingsTab>("habits");
@@ -65,12 +72,132 @@ export function SettingsScreen() {
         >
           Внешний вид
         </button>
+        <button
+          type="button"
+          onClick={() => setTab("vault")}
+          className={[
+            "px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors",
+            tab === "vault"
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground",
+          ].join(" ")}
+        >
+          Хранилище
+        </button>
       </div>
 
       {tab === "habits" && <HabitSettings embedded />}
       {tab === "voice" && <VoiceSettings />}
       {tab === "detective" && <DetectiveSettings />}
       {tab === "appearance" && <AppearanceSettings />}
+      {tab === "vault" && <VaultSettings />}
+    </div>
+  );
+}
+
+function VaultSettings() {
+  const [path, setPath] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  useEffect(() => {
+    getVaultPath()
+      .then((p) => setPath(p ?? ""))
+      .catch((e) => setError(String(e)));
+  }, []);
+
+  async function handleChange() {
+    setBusy(true);
+    setError(null);
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: "Выберите папку для хранилища",
+      });
+      if (!selected) return;
+      await setVaultPath(selected as string);
+      // Перезагружаем окно — сторы держат данные старого vault.
+      window.location.reload();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReset() {
+    setBusy(true);
+    setError(null);
+    try {
+      await clearVaultPath();
+      window.location.reload();
+    } catch (e) {
+      setError(String(e));
+      setBusy(false);
+    }
+  }
+
+  if (path === null && !error) {
+    return (
+      <div className="flex items-center justify-center p-16">
+        <p className="text-muted-foreground">Загрузка…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {error && (
+        <div className="rounded-lg border border-destructive bg-destructive/10 px-4 py-3">
+          <p className="text-sm text-destructive">{error}</p>
+        </div>
+      )}
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+          Текущая папка хранилища
+        </h2>
+        <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm font-mono break-all">
+          {path || <span className="text-muted-foreground italic">не задана</span>}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          В этой папке лежат дни, заметки, цели и весь остальной vault.
+          Смена папки перезагрузит приложение.
+        </p>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={handleChange} disabled={busy}>
+            {busy ? "…" : "Сменить папку"}
+          </Button>
+
+          {!confirmReset ? (
+            <Button
+              variant="outline"
+              onClick={() => setConfirmReset(true)}
+              disabled={busy || !path}
+            >
+              Сбросить
+            </Button>
+          ) : (
+            <>
+              <Button variant="destructive" onClick={handleReset} disabled={busy}>
+                Подтвердить сброс
+              </Button>
+              <Button variant="outline" onClick={() => setConfirmReset(false)} disabled={busy}>
+                Отмена
+              </Button>
+            </>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          «Сбросить» очищает путь к vault в конфиге и возвращает экран онбординга.
+          Сами файлы в папке не удаляются.
+        </p>
+      </section>
     </div>
   );
 }
