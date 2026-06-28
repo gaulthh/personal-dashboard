@@ -38,7 +38,8 @@ pub struct Goal {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    pub state_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state_id: Option<String>,
     pub goal_type: GoalType,
     pub unit: Option<String>,
     pub target_value: Option<f64>,
@@ -255,7 +256,7 @@ mod tests {
             id: id.to_string(),
             name: format!("Цель {}", id),
             description: "Описание цели".to_string(),
-            state_id: state_id.to_string(),
+            state_id: Some(state_id.to_string()),
             goal_type: GoalType::Numeric,
             unit: Some("км".to_string()),
             target_value: Some(5.0),

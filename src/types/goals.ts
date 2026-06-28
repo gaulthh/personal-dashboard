@@ -13,7 +13,7 @@ export interface Goal {
   id: string;
   name: string;
   description: string;
-  state_id: string;
+  state_id: string | null;
   goal_type: GoalType;
   unit: string | null;
   target_value: number | null;

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { StateCard } from "@/components/StateCard";
 import { StateForm } from "@/components/StateForm";
 import { GoalForm } from "@/components/GoalForm";
+import { GoalCard } from "@/components/GoalCard";
 import { VisionSection } from "@/components/VisionSection";
 import { useGoalsStore } from "@/store/goalsStore";
 import type { State, Goal } from "@/types/goals";
@@ -52,6 +53,11 @@ export function GoalsScreen() {
   }
 
   const enabledStates = states.filter((s) => s.enabled);
+  const orphanGoals = goals.filter(
+    (g) =>
+      (g.status === "active" || g.status === "reopened") &&
+      (!g.state_id || !enabledStates.some((s) => s.id === g.state_id)),
+  );
 
   return (
     <div className="max-w-md mx-auto px-4 py-8 space-y-6">
@@ -91,6 +97,29 @@ export function GoalsScreen() {
           onAddGoal={openAddGoal}
         />
       ))}
+
+      {orphanGoals.length > 0 && (
+        <div className="rounded-lg border border-border bg-card overflow-hidden">
+          <div className="px-4 py-3">
+            <p className="font-medium text-foreground">Без состояния</p>
+          </div>
+          <div className="border-t border-border px-4 py-3 space-y-2">
+            {orphanGoals.map((goal) => (
+              <GoalCard key={goal.id} goal={goal} states={states} />
+            ))}
+          </div>
+          <div className="border-t border-border px-4 py-2">
+            <button
+              type="button"
+              onClick={() => openAddGoal("")}
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              + Добавить цель
+            </button>
+          </div>
+        </div>
+      )}
+
 
       <StateForm
         open={addStateOpen}

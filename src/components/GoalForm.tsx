@@ -33,7 +33,7 @@ export function GoalForm({ open, initial, states, defaultStateId, onSave, onClos
     if (open) {
       setName(initial?.name ?? "");
       setDesc(initial?.description ?? "");
-      setStateId(initial?.state_id ?? defaultStateId ?? states[0]?.id ?? "");
+      setStateId(initial?.state_id ?? defaultStateId ?? "");
       setGoalType(initial?.goal_type ?? "numeric");
       setUnit(initial?.unit ?? "");
       setTarget(initial?.target_value?.toString() ?? "");
@@ -48,13 +48,13 @@ export function GoalForm({ open, initial, states, defaultStateId, onSave, onClos
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !stateId) return;
+    if (!name.trim()) return;
     const id = initial?.id ?? `goal-${Date.now()}`;
     onSave({
       id,
       name: name.trim(),
       description: description.trim(),
-      state_id: stateId,
+      state_id: stateId || null,
       goal_type: goalType,
       unit: needsValue && unit.trim() ? unit.trim() : null,
       target_value: needsValue && target ? parseFloat(target) : null,
@@ -101,13 +101,13 @@ export function GoalForm({ open, initial, states, defaultStateId, onSave, onClos
           </div>
 
           <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Состояние</label>
+            <label className="text-xs text-muted-foreground mb-1 block">Состояние (необязательно)</label>
             <select
               value={stateId}
               onChange={(e) => setStateId(e.target.value)}
               className="w-full rounded border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-              required
             >
+              <option value="">Без состояния</option>
               {states.filter((s) => s.enabled).map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
