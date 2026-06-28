@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { listAllTasks } from "@/lib/tauri-api";
+import { listAllTasks, readDay, saveDay, transferTask } from "@/lib/tauri-api";
 import { useGoalsStore } from "@/store/goalsStore";
+import { getTodayIso } from "@/lib/dates";
 import type { TaskWithDate, TaskStatus, TaskSource } from "@/types/day";
 
 type StatusFilter = "all" | TaskStatus;
@@ -38,9 +39,24 @@ const STATUS_LABEL: Record<TaskStatus, string> = {
   cancelled:   "Отменена",
 };
 
+async function updateTaskStatus(
+  date: string,
+  taskId: string,
+  newStatus: "done" | "cancelled",
+): Promise<void> {
+  const day = await readDay(date);
+  if (!day) throw new Error(`Файл дня ${date} не найден`);
+  const idx = day.tasks.findIndex((t) => t.id === taskId);
+  if (idx === -1) throw new Error(`Задача ${taskId} не найдена в дне ${date}`);
+  day.tasks[idx] = { ...day.tasks[idx], status: newStatus };
+  await saveDay(day);
+}
+
 export function TasksScreen() {
   const [tasks, setTasks] = useState<TaskWithDate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const { goals, loaded: goalsLoaded, load: loadGoals } = useGoalsStore();
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -49,17 +65,38 @@ export function TasksScreen() {
   const [dateFrom,     setDateFrom]     = useState<string>("");
   const [dateTo,       setDateTo]       = useState<string>("");
 
+  const today = getTodayIso();
+
+  async function refreshTasks() {
+    const all = await listAllTasks();
+    setTasks(all);
+  }
+
   useEffect(() => {
-    (async () => {
-      try {
-        const all = await listAllTasks();
-        setTasks(all);
-      } catch (e) {
-        setLoadError(String(e));
-      }
-    })();
+    refreshTasks().catch((e) => setLoadError(String(e)));
     if (!goalsLoaded) loadGoals();
   }, [goalsLoaded, loadGoals]);
+
+  async function handleAction(
+    task: TaskWithDate,
+    action: "done" | "cancelled" | "transfer",
+  ) {
+    const key = `${task.date}-${task.id}`;
+    setBusyKey(key);
+    setActionError(null);
+    try {
+      if (action === "transfer") {
+        await transferTask(task.id, task.date, today);
+      } else {
+        await updateTaskStatus(task.date, task.id, action);
+      }
+      await refreshTasks();
+    } catch (e) {
+      setActionError(String(e));
+    } finally {
+      setBusyKey(null);
+    }
+  }
 
   function goalName(goalId: string | null): string {
     if (!goalId) return "—";
@@ -157,6 +194,12 @@ export function TasksScreen() {
           </div>
         )}
 
+        {actionError && (
+          <div className="rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            Ошибка действия: {actionError}
+          </div>
+        )}
+
         {tasks === null && !loadError && (
           <p className="text-sm text-muted-foreground">Загрузка…</p>
         )}
@@ -172,26 +215,69 @@ export function TasksScreen() {
                   <th className="text-left px-3 py-2 font-medium">Источник</th>
                   <th className="text-left px-3 py-2 font-medium whitespace-nowrap">Статус</th>
                   <th className="text-left px-3 py-2 font-medium whitespace-nowrap">Переносов</th>
+                  <th className="text-left px-3 py-2 font-medium whitespace-nowrap">Действия</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-3 py-4 text-center text-muted-foreground">
+                    <td colSpan={7} className="px-3 py-4 text-center text-muted-foreground">
                       Нет задач по выбранным фильтрам.
                     </td>
                   </tr>
                 )}
-                {filtered.map((t) => (
-                  <tr key={`${t.date}-${t.id}`}>
-                    <td className="px-3 py-2">{t.title}</td>
-                    <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{t.date}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{goalName(t.goal_id)}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{SOURCE_LABEL[t.source]}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">{STATUS_LABEL[t.status]}</td>
-                    <td className="px-3 py-2 text-muted-foreground text-center">{t.transfers.length}</td>
-                  </tr>
-                ))}
+                {filtered.map((t) => {
+                  const key = `${t.date}-${t.id}`;
+                  const isBusy = busyKey === key;
+                  const canAct = t.status === "open";
+                  return (
+                    <tr key={key}>
+                      <td className="px-3 py-2">{t.title}</td>
+                      <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{t.date}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{goalName(t.goal_id)}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{SOURCE_LABEL[t.source]}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{STATUS_LABEL[t.status]}</td>
+                      <td className="px-3 py-2 text-muted-foreground text-center">{t.transfers.length}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {canAct ? (
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleAction(t, "done")}
+                              disabled={isBusy}
+                              className="text-xs border border-border rounded px-2 py-1 hover:bg-accent transition-colors text-green-700 disabled:opacity-50"
+                              title="Отметить выполненной"
+                            >
+                              ✓
+                            </button>
+                            {t.date !== today && (
+                              <button
+                                type="button"
+                                onClick={() => handleAction(t, "transfer")}
+                                disabled={isBusy}
+                                className="text-xs border border-border rounded px-2 py-1 hover:bg-accent transition-colors disabled:opacity-50"
+                                title="Перенести на сегодня"
+                              >
+                                → сегодня
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleAction(t, "cancelled")}
+                              disabled={isBusy}
+                              className="text-xs border border-border rounded px-2 py-1 hover:bg-accent transition-colors text-muted-foreground disabled:opacity-50"
+                              title="Отменить"
+                            >
+                              —
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground text-xs">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
